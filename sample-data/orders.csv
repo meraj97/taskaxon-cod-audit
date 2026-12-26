@@ -1,0 +1,8 @@
+consignment_id,cod_amount,product_cost,status
+A101,1250,600,Delivered
+A102,890,400,Delivered
+A103,1500,700,Returned
+A104,990,450,Delivered
+A105,2100,1100,Delivered
+A106,750,300,Delivered
+A107,1300,650,

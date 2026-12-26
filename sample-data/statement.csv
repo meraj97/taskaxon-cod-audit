@@ -1,0 +1,7 @@
+Consignment ID,Status,Collected Amount,Delivery Charge,COD Fee,Return Charge
+A101,Delivered,1250,70,12.5,0
+A102,Delivered,790,70,7.9,0
+A103,Returned,0,130,0,100
+A104,Delivered,990,120,9.9,0
+A106,Delivered,750,70,7.5,0
+Z900,Delivered,500,70,5,0

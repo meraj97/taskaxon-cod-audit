@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taskaxon COD Audit</title>
+<meta name="claude:search" content="A courier cash-on-delivery audit tool in Bangla. You add an order sheet and a courier statement as CSV, and it lists unpaid, short-paid and overcharged parcels and estimates profit. Also a COD reconciliation checker for online sellers.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;700&display=swap');
+:root{--bg:#f5f7f6;--card:#fff;--ink:#14211d;--mute:#5b6b65;--line:#d9e1de;--accent:#0b6e54;--bad:#b3261e;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1514;--card:#17201e;--ink:#e7efec;--mute:#9bada6;--line:#2b3734;--accent:#4cc9a0;--bad:#ff8a80;--warn:#f0c060}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Hind Siliguri',system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:20px 16px 60px}h1{margin:0;font-size:28px}h2{font-size:19px;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px;min-width:0}
+.m{color:var(--mute);font-size:14px}.g{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.g>*{min-width:0}
+label{display:block;font-size:14px;color:var(--mute)}input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px}
+textarea{min-height:110px;font:13px/1.4 ui-monospace,monospace;white-space:pre}
+button{font:inherit;font-weight:500;border:1px solid var(--accent);background:var(--accent);color:var(--card);border-radius:8px;padding:8px 16px;cursor:pointer}
+button.s{background:none;color:var(--accent)}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:10px}.tile b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.bad{color:var(--bad)}.warn{color:var(--warn)}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:right;white-space:nowrap}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Taskaxon COD Audit</h1>
+<p class="m">কুরিয়ার কি সব পার্সেলের টাকা ঠিকমতো দিয়েছে? অর্ডার শিট আর কুরিয়ার স্টেটমেন্ট দিন। আপনার ডেটা এই ব্রাউজারেই থাকে, কোথাও আপলোড হয় না।</p>
+
+<section>
+<h2>১. ফাইল দিন (Excel বা CSV)</h2>
+<p class="m">কুরিয়ার প্যানেল থেকে নামানো .xlsx বা .csv ফাইল দিন, অথবা ঘর কপি করে বক্সে পেস্ট করুন। অর্ডার শিট না দিলেও চলবে, তবে কম টাকা ও বাদ পড়া পার্সেল ধরা যাবে না।</p>
+<div class="g">
+<div><label for="of">অর্ডার শিট (থাকলে)</label><input type="file" id="of" accept=".xlsx,.csv,.tsv,.txt"><textarea id="ot" aria-label="অর্ডার শিটের লেখা"></textarea></div>
+<div><label for="sf">কুরিয়ার স্টেটমেন্ট (একসাথে কয়েকটা দিতে পারেন)</label><input type="file" id="sf" accept=".xlsx,.csv,.tsv,.txt" multiple><textarea id="st" aria-label="স্টেটমেন্টের লেখা"></textarea></div>
+</div>
+<div class="row"><button id="demo" class="s">নমুনা ডেটা দিয়ে দেখুন</button></div>
+</section>
+
+<section id="mapbox" hidden>
+<h2>২. কলাম মিলিয়ে নিন</h2>
+<div class="g" id="map"></div>
+</section>
+
+<section>
+<h2>৩. আপনার রেট</h2>
+<p class="m">ঘর খালি রাখলে সেই যাচাই বাদ যাবে।</p>
+<div class="g">
+<div><label for="maxd">ডেলিভারি চার্জ, সর্বোচ্চ (৳)</label><input id="maxd" inputmode="decimal"></div>
+<div><label for="maxr">রিটার্ন হলে মোট চার্জ, সর্বোচ্চ (৳)</label><input id="maxr" inputmode="decimal"></div>
+<div><label for="pct">COD ফি (%)</label><input id="pct" inputmode="decimal"></div>
+<div><label for="ads">এই পার্সেলগুলোর মোট অ্যাড খরচ (৳)</label><input id="ads" inputmode="decimal"></div>
+<div><label for="pack">প্রতি পার্সেল প্যাকেজিং (৳)</label><input id="pack" inputmode="decimal"></div>
+</div>
+<div class="row"><button id="run">অডিট করুন</button></div>
+<p id="err" class="bad" role="alert"></p>
+</section>
+
+<div id="out" hidden>
+<section><h2>ফলাফল</h2><div class="g" id="tiles"></div><div id="notes" class="warn"></div></section>
+<section><h2>যেগুলো দেখা দরকার</h2><div class="scroll"><table id="issues"></table></div>
+<div class="row"><button id="csv" class="s">তালিকা কপি (CSV)</button><button id="sum" class="s">সারাংশ কপি</button></div>
+<textarea id="copybox" hidden aria-label="কপি করার লেখা"></textarea></section>
+<section><h2>লাভের হিসাব (আনুমানিক)</h2><table id="profit"></table>
+<p class="m">শুধু ডেলিভারি বা রিটার্ন নিশ্চিত হওয়া পার্সেল ধরা হয়েছে। রিটার্ন হওয়া পণ্য স্টকে ফেরত এসেছে ধরা হয়েছে।</p></section>
+</div>
+</main>
+
+<script src="xlsx.js"></script>
+<script src="core.js"></script>
+
+<script>
+const $=i=>document.getElementById(i);
+const tk=n=>(n<0?'−':'')+'৳'+Math.abs(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let data={},last=null;
+function load(){
+  $('out').hidden=true;$('err').textContent='';
+  data={o:parseCSV($('ot').value),s:parseCSV($('st').value)};
+  const ready=data.s.head.length;
+  $('mapbox').hidden=!ready;if(!ready)return;
+  $('map').innerHTML=(data.o.head.length?['o','s']:['s']).map(w=>{const g=guess(data[w].head,FIELDS[w]);
+    return '<div><b>'+(w==='o'?'অর্ডার শিট':'স্টেটমেন্ট')+'</b>'+FIELDS[w].map(([k,l,req])=>'<label>'+l+(req?' *':'')+'<select id="m_'+w+'_'+k+'"><option value="-1">নেই</option>'+data[w].head.map((h,i)=>'<option value="'+i+'"'+(g[k]===i?' selected':'')+'>'+esc(h)+'</option>').join('')+'</select></label>').join('')+'</div>'}).join('');
+}
+function run(){
+  $('out').hidden=true;$('err').textContent='';
+  if(!data.s?.head.length)return $('err').textContent='আগে কুরিয়ার স্টেটমেন্ট দিন।';
+  const solo=!data.o.head.length;
+  const m={o:{},s:{}};
+  for(const w of solo?['s']:['o','s'])for(const [k,l,req] of FIELDS[w]){m[w][k]=+$('m_'+w+'_'+k).value;if(req&&m[w][k]<0)return $('err').textContent='"'+l+'" কলামটি বেছে দিন।'}
+  const cfg={};for(const k of ['maxd','maxr','pct','ads','pack']){cfg[k]=num($(k).value);if(Number.isNaN(cfg[k])||cfg[k]<0)return $('err').textContent='রেটের ঘরে শুধু সংখ্যা দিন।'}
+  if(solo)m.o={id:0,cod:1,cost:-1,status:-1,adv:-1};
+  const orders=solo?[...new Map(data.s.rows.map(x=>[key(x[m.s.id]??''),[x[m.s.id]??'',x[m.s.got]??'']])).values()]:data.o.rows;
+  const r=audit(orders,m.o,data.s.rows,m.s,cfg);
+  if(solo)r.notes.unshift('অর্ডার শিট ছাড়া চালানো হয়েছে: কম টাকা বা বাদ পড়া পার্সেল যাচাই হয়নি।');
+  const extra=data.s.head.filter((h,i)=>/charge|fee/i.test(h)&&!Object.values(m.s).includes(i)&&data.s.rows.some(x=>num(x[i])>0));
+  if(extra.length)r.notes.push('স্টেটমেন্টের এই চার্জ ধরা হয়নি: '+esc(extra.join(', '))+'। নিজে দেখে নিন।');
+  if(!r.matched)return $('err').textContent='দুই ফাইলের একটা আইডিও মিলল না। আইডি কলাম ঠিক আছে কিনা দেখুন।';
+  last=r;const t=r.t;
+  $('tiles').innerHTML=[['যাচাই করার মতো টাকা',tk(r.loss),'bad'],['অনিশ্চিত টাকা',tk(r.unknown),'warn'],['রিটার্ন রেট',r.returnRate.toFixed(1)+'%',''],['আনুমানিক লাভ',tk(t.profit),t.profit<0?'bad':''],['মিলেছে',r.matched+' / '+t.orders,'']].map(([l,v,c])=>'<div class="tile"><span class="m">'+l+'</span><b class="'+c+'">'+v+'</b></div>').join('');
+  $('notes').innerHTML=r.notes.map(x=>'<p>'+x+'</p>').join('');
+  const rank={loss:0,unknown:1,check:2};r.issues.sort((a,b)=>rank[a.level]-rank[b.level]||b.amount-a.amount);
+  $('issues').innerHTML=r.issues.length?'<tr><th>আইডি</th><th>সমস্যা</th><th class="n">টাকা</th><th>বিস্তারিত</th></tr>'+r.issues.map(i=>'<tr><td>'+esc(i.id)+'</td><td class="'+(i.level==='loss'?'bad':i.level==='unknown'?'warn':'')+'">'+i.type+'</td><td class="n">'+(i.amount?tk(i.amount):'')+'</td><td>'+esc(i.detail)+'</td></tr>').join(''):'<tr><td>কোনো গরমিল পাওয়া যায়নি।</td></tr>';
+  $('profit').innerHTML=[['কালেক্ট হওয়া টাকা',t.revenue],['কুরিয়ার চার্জ ও ফি',-t.charges],['ডেলিভার হওয়া পণ্যের দাম',-t.product],['প্যাকেজিং',-t.pack],['অ্যাড খরচ',-t.ads],['লাভ',t.profit]].map(([l,v])=>'<tr><td>'+l+'</td><td class="n">'+tk(v)+'</td></tr>').join('');
+  $('copybox').hidden=true;$('out').hidden=false;
+}
+async function copy(text,btn){
+  try{await navigator.clipboard.writeText(text);const o=btn.textContent;btn.textContent='কপি হয়েছে';setTimeout(()=>btn.textContent=o,1500)}
+  catch{$('copybox').hidden=false;$('copybox').value=text;$('copybox').select()}
+}
+const cell=v=>{let s=String(v);if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+$('csv').onclick=e=>copy([['ID','Issue','Amount','Detail'],...last.issues.map(i=>[i.id,i.type,i.amount,i.detail])].map(r=>r.map(cell).join(',')).join('\n'),e.target);
+$('sum').onclick=e=>copy('COD অডিট: '+last.matched+'টি পার্সেল মিলেছে। যাচাই করার মতো টাকা '+tk(last.loss)+', অনিশ্চিত '+tk(last.unknown)+', রিটার্ন রেট '+last.returnRate.toFixed(1)+'%, আনুমানিক লাভ '+tk(last.t.profit)+'। — Taskaxon',e.target);
+$('run').onclick=run;
+$('map').onchange=()=>{$('out').hidden=true};
+for(const [f,a] of [['of','ot'],['sf','st']]){
+  $(f).onchange=async e=>{const files=[...e.target.files];if(!files.length)return;const texts=await Promise.all(files.map(async x=>/\.xlsx$/i.test(x.name)?xlsxToCSV(await x.arrayBuffer()):x.text())).catch(()=>null);
+    if(!texts){$(a).value='';load();$('err').textContent='ফাইলটি পড়া যায়নি। CSV হিসেবে সেভ করে দিন।';return}try{$(a).value=texts.length>1?mergeCSV(texts):texts[0];load()}catch{$(a).value='';load();$('err').textContent='স্টেটমেন্টগুলোর কলাম মিলছে না। একটা একটা করে চালান।'}};
+  $(a).oninput=load;
+}
+for(const k of ['maxd','maxr','pct','ads','pack'])$(k).oninput=()=>{$('out').hidden=true};
+$('demo').onclick=()=>{
+  $('ot').value='consignment_id,cod_amount,product_cost,status\nA101,1250,600,Delivered\nA102,890,400,Delivered\nA103,1500,700,Returned\nA104,990,450,Delivered\nA105,2100,1100,Delivered\nA106,750,300,Delivered\nA107,1300,650,\n';
+  $('st').value='Consignment ID,Status,Collected Amount,Delivery Charge,COD Fee,Return Charge\nA101,Delivered,1250,70,12.5,0\nA102,Delivered,790,70,7.9,0\nA103,Returned,0,130,0,100\nA104,Delivered,990,120,9.9,0\nA106,Delivered,750,70,7.5,0\nZ900,Delivered,500,70,5,0\n';
+  $('maxd').value='70';$('maxr').value='130';$('pct').value='1';$('ads').value='600';$('pack').value='15';
+  load();run();
+};
+const hot=window.claude?.hot,F=['ot','st','maxd','maxr','pct','ads','pack'];
+const start=d=>{F.forEach(k=>{if(d?.[k])$(k).value=d[k]});if(d?.ot||d?.st)load()};
+hot?.snapshot?.(()=>Object.fromEntries(F.map(k=>[k,$(k).value])));
+hot?.ready?hot.ready(start):start(hot?.data);
+</script>
+</body>
+</html>
